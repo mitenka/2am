@@ -30,9 +30,16 @@ ul{list-style:none;margin-top:16px}
 li{display:flex;align-items:flex-start;gap:12px;padding:14px 2px;border-bottom:1px dashed rgba(255,255,255,.2);font-size:18px;line-height:1.35}
 .box{flex:none;width:20px;height:20px;margin-top:2px;border:2px solid var(--fg)}
 .t{flex:1;word-break:break-word}
-.x{flex:none;background:none;border:0;color:var(--dim);font:inherit;font-size:20px;line-height:1;padding:0 4px}
+#list li{display:block;padding:0;position:relative;overflow:hidden;touch-action:pan-y}
+.row{display:flex;align-items:flex-start;gap:12px;padding:14px 2px;transition:transform .18s ease-out}
+.drag .row{transition:none}
+.del{position:absolute;right:2px;top:14px;font-size:13px;line-height:24px;color:var(--dim);opacity:0}
+.armed .del{color:var(--bg);background:var(--acc);padding:0 6px}
+.undo{position:absolute;right:2px;top:14px;background:var(--bg);border:0;color:var(--acc);font:inherit;font-size:13px;line-height:24px;padding:0 6px}
 li.done .box{background:var(--acc);border-color:var(--acc);box-shadow:inset 0 0 0 3px var(--bg)}
 li.done .t{color:var(--dim);text-decoration:line-through}
+li.gone .box{visibility:hidden}
+li.gone .t{color:var(--dim);opacity:.6}
 #rest{flex:1;padding-top:28px;color:var(--dim);font-size:14px;line-height:1.6}
 #yay{position:fixed;left:0;right:0;top:38%;z-index:11;text-align:center;font-size:clamp(28px,9vw,46px);padding:0 16px;line-height:1.1;font-weight:800;letter-spacing:.08em;
   text-shadow:4px 4px 0 #000;pointer-events:none;opacity:0}
@@ -72,23 +79,53 @@ const dayKey=(d=new Date())=>{const t=new Date(d-72e5);return t.getFullYear()+'-
 // prev: прошлый список, лежит в хранилище, пока его не сожгут тапом
 const rollover=old=>({day:dayKey(),items:[],prev:old?.items?.length?{day:old.day,items:old.items}:old?.prev});
 function load(){let s=null;try{s=JSON.parse(localStorage.getItem(KEY))}catch(e){}return s&&s.day===dayKey()?s:rollover(s)}
-function save(){try{localStorage.setItem(KEY,JSON.stringify(state))}catch(e){}}
+// gone: удалённое висит в списке с кнопкой «вернуть», пока приложение не свернут; в хранилище не попадает
+const live=()=>state.items.filter(i=>!i.gone);
+function save(){try{localStorage.setItem(KEY,JSON.stringify({...state,items:live()}))}catch(e){}}
 let state=load();save();
-function burnCheck(){if(state.day!==dayKey()){state=rollover(state);save();render();ritual()}}
+function burnCheck(){if(state.day!==dayKey()){state=rollover({...state,items:live()});save();render();ritual()}}
 
 function render(){
   const ul=$('#list');ul.innerHTML='';
   for(const it of state.items){
     const li=document.createElement('li');if(it.done)li.className='done';
-    li.innerHTML='<span class="box"></span><span class="t"></span><button class="x" aria-label="удалить">×</button>';
+    li.innerHTML='<span class="del">удалить</span><div class="row"><span class="box"></span><span class="t"></span></div>';
     li.querySelector('.t').textContent=it.text;
-    li.querySelector('.box').onclick=li.querySelector('.t').onclick=e=>toggle(it,e);
-    li.querySelector('.x').onclick=()=>{state.items=state.items.filter(i=>i!==it);save();render()};
+    if(it.gone){
+      li.className='gone';li.querySelector('.row').insertAdjacentHTML('beforeend','<button class="undo">вернуть</button>');
+      li.onclick=()=>{delete it.gone;save();render()};
+    }else{
+      li.querySelector('.box').onclick=li.querySelector('.t').onclick=e=>toggle(it,e);
+      swipe(li,()=>{it.gone=true;save();setTimeout(render,180)});
+    }
     ul.appendChild(li);
   }
-  $('#empty').hidden=state.items.length>0;
-  const d=state.items.filter(i=>i.done).length;
+  $('#empty').hidden=live().length>0;
+  const d=live().filter(i=>i.done).length;
   $('#score').textContent=d?'✦ '+d:'';
+}
+/* свайп влево удаляет, если протащить дальше порога; вертикальный скролл остаётся браузеру (touch-action:pan-y) */
+function swipe(li,onDelete){
+  const row=li.querySelector('.row'),del=li.querySelector('.del');let x0,y0,dx=0,mode='';
+  const move=x=>{row.style.transform=x?`translateX(${x}px)`:'';del.style.opacity=Math.max(0,Math.min(1,(-x-40)/40))};
+  li.onpointerdown=e=>{if(!e.isPrimary||e.button||mode==='off')return;x0=e.clientX;y0=e.clientY;dx=0;mode='wait'};
+  li.onpointermove=e=>{
+    if(!e.isPrimary)return;const mx=e.clientX-x0,my=Math.abs(e.clientY-y0);
+    if(mode==='wait'){
+      if(my>10||mx>10)mode='';
+      else if(mx<-10&&-mx>my*1.5){mode='drag';li.setPointerCapture(e.pointerId);li.classList.add('drag')}
+    }
+    if(mode!=='drag')return;
+    dx=Math.min(0,mx+10);move(dx);li.classList.toggle('armed',-dx>li.offsetWidth*.35);
+  };
+  const end=ok=>{
+    if(mode!=='drag'){if(mode==='wait')mode='';return}
+    li.classList.remove('drag');
+    if(ok&&li.classList.contains('armed')){mode='off';move(-li.offsetWidth);onDelete()}
+    else{mode='swiped';li.classList.remove('armed');move(0)}
+  };
+  li.onpointerup=()=>end(true);li.onpointercancel=()=>end(false);
+  li.addEventListener('click',e=>{if(mode==='swiped'||mode==='off')e.stopPropagation()},true); // свайп не должен отметить задачу
 }
 function toggle(it,e){it.done=!it.done;save();render();if(it.done)celebrate(e.clientX,e.clientY)}
 
@@ -204,7 +241,7 @@ function burn(lis){
 /* ---------- запуск ---------- */
 theme();render();tick();setInterval(tick,15000);ritual();
 addEventListener('resize',()=>{ctx&&sizeFx()});
-document.addEventListener('visibilitychange',()=>{if(!document.hidden){theme();tick()}});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){state.items=live();render()}else{theme();tick()}});
 navigator.storage?.persist?.();
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 </script>
