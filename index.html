@@ -16,9 +16,9 @@ html,body{height:100%;background:var(--bg);color:var(--fg);font-family:ui-monosp
 body{min-height:100dvh;overflow-x:hidden;-webkit-user-select:none;user-select:none}
 #bg,#fx{position:fixed;inset:0;width:100%;height:100%;image-rendering:pixelated}
 #bg{z-index:0}
-#fx{z-index:10;pointer-events:none}
+#fx{z-index:13;pointer-events:none}
 main{position:relative;z-index:1;min-height:100dvh;display:flex;flex-direction:column;
-  padding:calc(env(safe-area-inset-top) + 14px) 16px calc(env(safe-area-inset-bottom) + 24px)}
+  padding:calc(max(env(safe-area-inset-top),20px) + 34px) 16px calc(env(safe-area-inset-bottom) + 24px)}
 header{display:flex;justify-content:space-between;align-items:baseline;font-size:13px;color:var(--dim);letter-spacing:.06em;margin-bottom:14px}
 header h1{font-size:13px;font-weight:700;color:var(--fg);letter-spacing:.2em}
 #burn b{color:var(--acc)}
@@ -38,6 +38,18 @@ li.done .t{color:var(--dim);text-decoration:line-through}
   text-shadow:4px 4px 0 #000;pointer-events:none;opacity:0}
 #yay.go{animation:pop 1.1s steps(9) forwards}
 @keyframes pop{0%{opacity:1;transform:scale(.4)}20%{transform:scale(1.15)}30%{transform:scale(1)}75%{opacity:1}100%{opacity:0;transform:translateY(-30px)}}
+#ritual{position:fixed;inset:0;z-index:12;display:flex;flex-direction:column;justify-content:center;
+  padding:calc(env(safe-area-inset-top) + 24px) 24px calc(env(safe-area-inset-bottom) + 24px);background:rgba(0,0,0,.95)}
+#ritual[hidden]{display:none}
+#rs{flex:0 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain}
+#ritual .k{font-size:13px;letter-spacing:.2em;color:var(--dim)}
+#ritual .n{font-size:clamp(48px,16vw,84px);font-weight:800;line-height:1;margin:10px 0 6px;color:var(--acc);text-shadow:4px 4px 0 #000}
+#ritual .m{font-size:16px;color:var(--fg);margin-bottom:20px}
+#ritual ul{margin:0}
+#ritual li{border-bottom:1px dashed rgba(255,255,255,.15);padding:10px 0;font-size:17px;color:var(--fg);display:block}
+#ritual li.burning{animation:burnt .9s steps(7) forwards}
+@keyframes burnt{0%{color:#fff}30%{color:#ffb000}60%{color:#ff4b1f;opacity:.8}100%{color:#ff4b1f;opacity:0;letter-spacing:.3em;filter:blur(1px)}}
+#ritual .go{flex:none;align-self:flex-start;padding-top:24px;background:none;border:0;outline:0;font:inherit;font-size:14px;color:var(--dim)}
 </style>
 </head>
 <body>
@@ -50,16 +62,19 @@ li.done .t{color:var(--dim);text-decoration:line-through}
 </main>
 <canvas id="fx"></canvas>
 <div id="yay"></div>
+<div id="ritual" hidden><div id="rs"><div class="k" id="rk"></div><div class="n" id="rn"></div><div class="m" id="rm"></div><ul id="rl"></ul></div><button class="go" id="rg"></button></div>
 <script>
 const KEY='twoam.v1',$=s=>document.querySelector(s);
 const rnd=(a,b)=>a+Math.random()*(b-a),pick=a=>a[Math.random()*a.length|0];
 
 /* ---------- данные: «сегодня» длится до 2:00 ночи ---------- */
 const dayKey=(d=new Date())=>{const t=new Date(d-72e5);return t.getFullYear()+'-'+(t.getMonth()+1)+'-'+t.getDate()};
-function load(){try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&s.day===dayKey())return s}catch(e){}return{day:dayKey(),items:[]}}
+// prev: прошлый список, лежит в хранилище, пока его не сожгут тапом
+const rollover=old=>({day:dayKey(),items:[],prev:old?.items?.length?{day:old.day,items:old.items}:old?.prev});
+function load(){let s=null;try{s=JSON.parse(localStorage.getItem(KEY))}catch(e){}return s&&s.day===dayKey()?s:rollover(s)}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(state))}catch(e){}}
 let state=load();save();
-function burnCheck(){if(state.day!==dayKey()){state={day:dayKey(),items:[]};save();render()}}
+function burnCheck(){if(state.day!==dayKey()){state=rollover(state);save();render();ritual()}}
 
 function render(){
   const ul=$('#list');ul.innerHTML='';
@@ -120,10 +135,10 @@ const PALS=[
 ];
 const WORDS=['ЕСТЬ!','БАМ!','ВЖУХ','ГОТОВО','ОГОНЬ',
   'ПИЗДАТО!','ОХУЕННО!','ЗАЕБИСЬ!','ПИЗДЕЦ КАК ХОРОШО','ОХУЕТЬ, СДЕЛАНО!','НИХУЯ СЕБЕ!',
-  'ЕБАТЬ ТЫ МОЩЬ','ТЫ ЕБАНЫЙ ГЕНИЙ','ВОТ ЭТО ПИЗДЕЦ КРАСОТА','ЗАЕБИСЬ РАБОТАЕМ',
+  'ЕБАТЬ, ТЫ МОЩЬ','ТЫ ЕБАНЫЙ ГЕНИЙ','ВОТ ЭТО ПИЗДЕЦ КРАСОТА','ЗАЕБИСЬ РАБОТАЕМ',
   'ОХУЕННЫЙ ТЫ','ЕБАТЬ-КОПАТЬ!','ПИЗДАТЕНЬКО','ВЪЕБАЛ ЗАДАЧУ!','РАЗЪЕБАЛ!',
   'ОХУЕННО, МИТЯ!','ХУЯК — И ГОТОВО','ЕБАТЬ, ТЫ МАШИНА','ЕБАНУТЬСЯ, КРАСАВЧИК',
-  'ТЫ КРАСАВЧИК','МОЩЬ!','ПИЗДЕЦ ТЫ МОЛОДЕЦ','ЗАЕБАТО!','ОХУИТЕЛЬНО!','ЕБАТЬ, ДА!'];
+  'ТЫ КРАСАВЧИК','МОЩЬ!','ПИЗДЕЦ, ТЫ МОЛОДЕЦ','ЗАЕБАТО!','ОХУИТЕЛЬНО!','ЕБАТЬ, ДА!'];
 const fx=$('#fx'),P=5;let parts=[],raf=0,ctx=null;
 function sizeFx(){fx.width=Math.ceil(innerWidth/P);fx.height=Math.ceil(innerHeight/P);ctx=fx.getContext('2d')}
 function add(p){const o=Object.assign({g:.04,dr:.985,s:1,life:60},p);o.life|=0;o.max=o.life;parts.push(o);if(!raf)raf=requestAnimationFrame(loop)}
@@ -132,7 +147,7 @@ function loop(){
   for(const p of parts){
     p.life--;p.vy+=p.g;p.vx*=p.dr;p.vy*=p.dr;p.x+=p.vx;p.y+=p.vy;
     if(p.tw&&Math.random()<.35)continue;
-    const k=p.life/p.max;ctx.globalAlpha=k<.3?Math.ceil(k/.1)/3:1;ctx.fillStyle=p.col;
+    const k=p.life/p.max;ctx.globalAlpha=(k<.3?Math.ceil(k/.1)/3:1)*(p.a||1);ctx.fillStyle=p.col;
     const x=p.x|0,y=p.y|0;ctx.fillRect(x,y,p.s,p.s);
     if(p.star&&k>.35){ctx.fillRect(x-1,y,1,1);ctx.fillRect(x+p.s,y,1,1);ctx.fillRect(x,y-1,1,1);ctx.fillRect(x,y+p.s,1,1)}
     if(p.trail){ctx.globalAlpha*=.45;ctx.fillRect((p.x-p.vx*1.5)|0,(p.y-p.vy*1.5)|0,1,1)}
@@ -156,8 +171,38 @@ function celebrate(cx,cy){
   w.classList.remove('go');void w.offsetWidth;w.classList.add('go');
 }
 
+const EMB=['#ff4b1f','#ff7a00','#ffb000','#c2200a'],SMK=['#8a8a8a','#b5b5b5','#6a6a6a','#d0d0d0'];
+
+/* ---------- утренний ритуал сгорания ---------- */
+function flame(x,y,w){for(let i=0;i<w/2;i++)add({x:x+rnd(0,w),y:y+rnd(-1,2),vx:rnd(-.15,.15),vy:rnd(-1.1,-.4),g:-.01,dr:.97,col:pick(EMB),life:rnd(18,40),
+  s:pick([1,1,2])});for(let i=0;i<w/8;i++)add({x:x+rnd(0,w),y:y-3,vx:rnd(-.1,.1),vy:rnd(-.5,-.25),g:-.003,dr:.99,col:pick(SMK),life:rnd(40,70),a:.4})}
+function ritual(){
+  const p=state.prev;if(!p)return;if(!ctx)sizeFx();
+  const R=$('#ritual'),L=$('#rl'),left=p.items.filter(i=>!i.done),total=p.items.length,y=new Date();y.setDate(y.getDate()-1);
+  $('#rk').textContent=p.day===dayKey(y)?'ВЧЕРА':'В ПРОШЛЫЙ РАЗ';$('#rn').textContent=total-left.length+' из '+total;
+  $('#rm').textContent=!left.length?'всё закрыто. охуенно.':left.length===total?'ни одного. ну и хуй с ним.':'вот что осталось.';
+  $('#rg').textContent=left.length?'тапни, чтобы сжечь.':'новый день. тапни, чтобы начать.';
+  L.innerHTML='';for(const it of left){const li=document.createElement('li');li.textContent=it.text;L.appendChild(li)}
+  R.hidden=false;$('#rs').scrollTop=0;$('#rg').focus();
+  if(!left.length)fireworks(pick(PALS));
+  R.onclick=()=>{
+    R.onclick=null;delete state.prev;save();
+    const close=()=>{R.hidden=true;$('#in').focus()};
+    if(!left.length)return close();
+    $('#rg').textContent='\u00a0';burn([...L.children]);setTimeout(close,1200);
+  };
+}
+function burn(lis){
+  const v=$('#rs').getBoundingClientRect();
+  lis=lis.filter(li=>{const r=li.getBoundingClientRect();return r.bottom>v.top&&r.top<v.bottom});
+  lis.forEach((li,i)=>setTimeout(()=>{
+    li.classList.add('burning');let k=0;
+    const id=setInterval(()=>{const r=li.getBoundingClientRect();flame(r.left/P,r.bottom/P-2,r.width/P*.7);if(++k>6)clearInterval(id)},90);
+  },i/lis.length*300));
+}
+
 /* ---------- запуск ---------- */
-theme();render();tick();setInterval(tick,15000);
+theme();render();tick();setInterval(tick,15000);ritual();
 addEventListener('resize',()=>{ctx&&sizeFx()});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){theme();tick()}});
 navigator.storage?.persist?.();
