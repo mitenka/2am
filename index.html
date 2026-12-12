@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="2 AM">
+<link rel="apple-touch-icon" href="icon.png">
+<title>2 AM</title>
+<style>
+:root{--bg:#0b0b0d;--fg:#f6f6f1;--dim:#8d8d88;--acc:#7cf}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;background:var(--bg);color:var(--fg);font-family:ui-monospace,"SF Mono",Menlo,monospace}
+body{min-height:100dvh;overflow-x:hidden;-webkit-user-select:none;user-select:none}
+#bg,#fx{position:fixed;inset:0;width:100%;height:100%;image-rendering:pixelated}
+#bg{z-index:0}
+#fx{z-index:10;pointer-events:none}
+main{position:relative;z-index:1;min-height:100dvh;display:flex;flex-direction:column;
+  padding:calc(env(safe-area-inset-top) + 14px) 16px calc(env(safe-area-inset-bottom) + 24px)}
+header{display:flex;justify-content:space-between;align-items:baseline;font-size:13px;color:var(--dim);letter-spacing:.06em;margin-bottom:14px}
+header h1{font-size:13px;font-weight:700;color:var(--fg);letter-spacing:.2em}
+#burn b{color:var(--acc)}
+#score{color:var(--acc);font-weight:700}
+form{display:flex;border:2px solid var(--fg);padding:12px;background:rgba(0,0,0,.4);box-shadow:4px 4px 0 var(--acc)}
+input{flex:1;min-width:0;background:none;border:0;outline:0;color:var(--fg);font:inherit;font-size:18px;caret-color:var(--acc);-webkit-user-select:text;user-select:text}
+input::placeholder{color:var(--dim)}
+ul{list-style:none;margin-top:16px}
+li{display:flex;align-items:flex-start;gap:12px;padding:14px 2px;border-bottom:1px dashed rgba(255,255,255,.2);font-size:18px;line-height:1.35}
+.box{flex:none;width:20px;height:20px;margin-top:2px;border:2px solid var(--fg)}
+.t{flex:1;word-break:break-word}
+.x{flex:none;background:none;border:0;color:var(--dim);font:inherit;font-size:20px;line-height:1;padding:0 4px}
+li.done .box{background:var(--acc);border-color:var(--acc);box-shadow:inset 0 0 0 3px var(--bg)}
+li.done .t{color:var(--dim);text-decoration:line-through}
+#rest{flex:1;padding-top:28px;color:var(--dim);font-size:14px;line-height:1.6}
+#yay{position:fixed;left:0;right:0;top:38%;z-index:11;text-align:center;font-size:clamp(28px,9vw,46px);padding:0 16px;line-height:1.1;font-weight:800;letter-spacing:.08em;
+  text-shadow:4px 4px 0 #000;pointer-events:none;opacity:0}
+#yay.go{animation:pop 1.1s steps(9) forwards}
+@keyframes pop{0%{opacity:1;transform:scale(.4)}20%{transform:scale(1.15)}30%{transform:scale(1)}75%{opacity:1}100%{opacity:0;transform:translateY(-30px)}}
+</style>
+</head>
+<body>
+<canvas id="bg"></canvas>
+<main>
+  <header><h1>2 AM</h1><span id="score"></span><span id="burn"></span></header>
+  <form><input id="in" placeholder="что сегодня?" autocomplete="off" autocapitalize="sentences" enterkeyhint="enter" autofocus></form>
+  <ul id="list"></ul>
+  <div id="rest"><span id="empty">пусто.<br>всё, что запишешь, сгорит в 2:00.</span></div>
+</main>
+<canvas id="fx"></canvas>
+<div id="yay"></div>
+<script>
+const KEY='twoam.v1',$=s=>document.querySelector(s);
+const rnd=(a,b)=>a+Math.random()*(b-a),pick=a=>a[Math.random()*a.length|0];
+
+/* ---------- данные: «сегодня» длится до 2:00 ночи ---------- */
+const dayKey=(d=new Date())=>{const t=new Date(d-72e5);return t.getFullYear()+'-'+(t.getMonth()+1)+'-'+t.getDate()};
+function load(){try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&s.day===dayKey())return s}catch(e){}return{day:dayKey(),items:[]}}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(state))}catch(e){}}
+let state=load();save();
+function burnCheck(){if(state.day!==dayKey()){state={day:dayKey(),items:[]};save();render()}}
+
+function render(){
+  const ul=$('#list');ul.innerHTML='';
+  for(const it of state.items){
+    const li=document.createElement('li');if(it.done)li.className='done';
+    li.innerHTML='<span class="box"></span><span class="t"></span><button class="x" aria-label="удалить">×</button>';
+    li.querySelector('.t').textContent=it.text;
+    li.querySelector('.box').onclick=li.querySelector('.t').onclick=e=>toggle(it,e);
+    li.querySelector('.x').onclick=()=>{state.items=state.items.filter(i=>i!==it);save();render()};
+    ul.appendChild(li);
+  }
+  $('#empty').hidden=state.items.length>0;
+  const d=state.items.filter(i=>i.done).length;
+  $('#score').textContent=d?'✦ '+d:'';
+}
+function toggle(it,e){it.done=!it.done;save();render();if(it.done)celebrate(e.clientX,e.clientY)}
+
+$('form').onsubmit=e=>{
+  e.preventDefault();const v=$('#in').value.trim();if(!v)return;
+  state.items.unshift({text:v,done:false});$('#in').value='';save();render();
+};
+$('#rest').onclick=()=>$('#in').focus();
+
+function tick(){
+  burnCheck();
+  const n=new Date(),b=new Date(n);b.setHours(2,0,0,0);if(b<=n)b.setDate(b.getDate()+1);
+  const m=Math.ceil((b-n)/6e4);
+  $('#burn').innerHTML='сгорит через <b>'+Math.floor(m/60)+':'+String(m%60).padStart(2,'0')+'</b>';
+}
+
+/* ---------- фон: каждый раз чуть другой ---------- */
+const BAYER=[0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5];
+function hsl2rgb(h,s,l){s/=100;l/=100;const k=n=>(n+h/30)%12,a=s*Math.min(l,1-l),f=n=>l-a*Math.max(-1,Math.min(k(n)-3,9-k(n),1));return[f(0)*255,f(8)*255,f(4)*255]}
+function theme(){
+  const h=Math.random()*360,s=20+Math.random()*25,r=document.documentElement.style;
+  r.setProperty('--bg',`hsl(${h|0} ${s|0}% 5%)`);
+  r.setProperty('--acc',`hsl(${(h+150+Math.random()*60)%360|0} 95% 66%)`);
+  const c=$('#bg'),W=Math.ceil(innerWidth/8),H=Math.ceil(innerHeight/8);c.width=W;c.height=H;
+  const x=c.getContext('2d'),im=x.createImageData(W,H),A=hsl2rgb(h,s,4),B=hsl2rgb((h+40)%360,Math.min(s+15,100),12);
+  const ang=Math.random()*6.283,ca=Math.cos(ang),sa=Math.sin(ang);
+  for(let y=0;y<H;y++)for(let i=0;i<W;i++){
+    let t=Math.max(0,Math.min(1,(i/W-.5)*ca+(y/H-.5)*sa+.5));t*=t;
+    const lv=Math.min(4,Math.floor(t*4+BAYER[(y&3)*4+(i&3)]/16))/4,o=(y*W+i)*4;
+    for(let k=0;k<3;k++)im.data[o+k]=A[k]+(B[k]-A[k])*lv;
+    im.data[o+3]=255;
+    if(Math.random()<.004){const w=40+Math.random()*50;im.data[o]+=w;im.data[o+1]+=w;im.data[o+2]+=w}
+  }
+  x.putImageData(im,0,0);
+}
+
+/* ---------- праздник ---------- */
+const PALS=[
+  ['#ff3e6c','#ffd23f','#3ef0ff','#7cff4f','#b07cff','#ffffff'],
+  ['#ff6b35','#f7c548','#ff3e9a','#ffe8a3','#ffffff'],
+  ['#9bf6ff','#a0c4ff','#bdb2ff','#ffffff','#caffbf'],
+  ['#39ff14','#00e5ff','#ff00e6','#ffff00'],
+  ['#ffd700','#ffb000','#fff1a8','#ffffff','#ff7b00'],
+];
+const WORDS=['ЕСТЬ!','БАМ!','ВЖУХ','ГОТОВО','ОГОНЬ',
+  'ПИЗДАТО!','ОХУЕННО!','ЗАЕБИСЬ!','ПИЗДЕЦ КАК ХОРОШО','ОХУЕТЬ, СДЕЛАНО!','НИХУЯ СЕБЕ!',
+  'ЕБАТЬ ТЫ МОЩЬ','ТЫ ЕБАНЫЙ ГЕНИЙ','ВОТ ЭТО ПИЗДЕЦ КРАСОТА','ЗАЕБИСЬ РАБОТАЕМ',
+  'ОХУЕННЫЙ ТЫ','ЕБАТЬ-КОПАТЬ!','ПИЗДАТЕНЬКО','ВЪЕБАЛ ЗАДАЧУ!','РАЗЪЕБАЛ!',
+  'ОХУЕННО, МИТЯ!','ХУЯК — И ГОТОВО','ЕБАТЬ, ТЫ МАШИНА','ЕБАНУТЬСЯ, КРАСАВЧИК',
+  'ТЫ КРАСАВЧИК','МОЩЬ!','ПИЗДЕЦ ТЫ МОЛОДЕЦ','ЗАЕБАТО!','ОХУИТЕЛЬНО!','ЕБАТЬ, ДА!'];
+const fx=$('#fx'),P=5;let parts=[],raf=0,ctx=null;
+function sizeFx(){fx.width=Math.ceil(innerWidth/P);fx.height=Math.ceil(innerHeight/P);ctx=fx.getContext('2d')}
+function add(p){const o=Object.assign({g:.04,dr:.985,s:1,life:60},p);o.life|=0;o.max=o.life;parts.push(o);if(!raf)raf=requestAnimationFrame(loop)}
+function loop(){
+  ctx.clearRect(0,0,fx.width,fx.height);parts=parts.filter(p=>p.life>0);
+  for(const p of parts){
+    p.life--;p.vy+=p.g;p.vx*=p.dr;p.vy*=p.dr;p.x+=p.vx;p.y+=p.vy;
+    if(p.tw&&Math.random()<.35)continue;
+    const k=p.life/p.max;ctx.globalAlpha=k<.3?Math.ceil(k/.1)/3:1;ctx.fillStyle=p.col;
+    const x=p.x|0,y=p.y|0;ctx.fillRect(x,y,p.s,p.s);
+    if(p.star&&k>.35){ctx.fillRect(x-1,y,1,1);ctx.fillRect(x+p.s,y,1,1);ctx.fillRect(x,y-1,1,1);ctx.fillRect(x,y+p.s,1,1)}
+    if(p.trail){ctx.globalAlpha*=.45;ctx.fillRect((p.x-p.vx*1.5)|0,(p.y-p.vy*1.5)|0,1,1)}
+  }
+  ctx.globalAlpha=1;raf=parts.length?requestAnimationFrame(loop):0;
+}
+function burst(x,y,pal,n=60,sp=2.2){for(let i=0;i<n;i++){const a=Math.random()*6.283,v=rnd(.3,1)*sp;add({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,col:pick(pal),life:rnd(40,80),star:Math.random()<.15,trail:true})}}
+function ring(x,y,pal){for(let k=0;k<3;k++)for(let i=0;i<48;i++){const a=i/48*6.283,v=1+k*.7;add({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,g:0,dr:.97,col:pal[(k+i)%pal.length],life:50})}}
+function fountain(x,y,pal){let t=0;const id=setInterval(()=>{for(let i=0;i<8;i++)add({x:x+rnd(-1,1),y,vx:rnd(-.9,.9),vy:rnd(-3.2,-2),g:.08,col:pick(pal),life:rnd(50,80),trail:true});if(++t>14)clearInterval(id)},40)}
+function rain(pal){const W=fx.width;for(let i=0;i<W*1.2;i++)add({x:rnd(0,W),y:rnd(-60,0),vx:0,vy:rnd(.8,2),g:.02,dr:1,col:pick(pal),life:rnd(60,110),s:pick([1,1,2])})}
+function sparkle(pal){const W=fx.width,H=fx.height;for(let i=0;i<70;i++)setTimeout(()=>add({x:rnd(0,W),y:rnd(0,H),vx:0,vy:0,g:0,dr:1,col:pick(pal),life:rnd(20,45),star:true,tw:true}),rnd(0,700))}
+function fireworks(pal){const W=fx.width,H=fx.height;for(let i=0;i<5;i++)setTimeout(()=>burst(rnd(W*.15,W*.85),rnd(H*.12,H*.5),pal,70,rnd(1.6,2.8)),i*220+rnd(0,120))}
+function spiral(x,y,pal){for(let i=0;i<90;i++){const a=i*.35,v=.4+i*.025;add({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,g:0,dr:.99,col:pal[i%pal.length],life:70})}}
+function celebrate(cx,cy){
+  if(!ctx)sizeFx();
+  const x=cx/P,y=cy/P,pal=pick(PALS);
+  burst(x,y,pal,40,1.8);
+  const all=[()=>fireworks(pal),()=>ring(x,y,pal),()=>fountain(x,y,pal),()=>rain(pal),()=>sparkle(pal),()=>spiral(x,y,pal)];
+  const a=pick(all);let b=pick(all);while(b===a)b=pick(all);a();b();
+  const w=$('#yay');w.textContent=pick(WORDS);w.style.color=pick(pal);
+  w.classList.remove('go');void w.offsetWidth;w.classList.add('go');
+}
+
+/* ---------- запуск ---------- */
+theme();render();tick();setInterval(tick,15000);
+addEventListener('resize',()=>{ctx&&sizeFx()});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){theme();tick()}});
+navigator.storage?.persist?.();
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+</script>
+</body>
+</html>
